@@ -155,6 +155,16 @@ jobs:
           }
           Write-Host "bundled apify datapoints at $($apifyDir.FullName)"
 
+          # Ensure the camoufox[geoip] extra (geoip2 + maxminddb) is bundled;
+          # without it profiles with the geoip toggle fail to launch.
+          foreach ($pkgName in @("geoip2", "maxminddb")) {
+            $pkgDir = Get-ChildItem -Path "dist/FoxDesk" -Recurse -Directory -Filter $pkgName -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $pkgDir) {
+              throw "$pkgName package missing from dist/FoxDesk - GeoIP extra not bundled (requirements.txt must use camoufox[geoip])"
+            }
+            Write-Host "bundled $pkgName at $($pkgDir.FullName)"
+          }
+
       - name: Smoke test --serve mode
         shell: pwsh
         run: |

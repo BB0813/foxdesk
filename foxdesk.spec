@@ -58,6 +58,17 @@ hiddenimports = [
     'camoufox.exceptions',
     'camoufox.warnings',
     'camoufox.__version__',
+    # GeoIP support for the camoufox `geoip` toggle (camoufox[geoip] extra).
+    # camoufox.locale does `try: import geoip2.database` at import time; if
+    # these are missing ALLOW_GEOIP is False and geoip profiles fail.
+    'geoip2',
+    'geoip2.database',
+    'geoip2.errors',
+    'geoip2.models',
+    'geoip2.records',
+    'geoip2._internal',
+    'maxminddb',
+    'maxminddb.extension',
     'browserforge',
     'browserforge.fingerprints',
     'browserforge.headers',
@@ -91,6 +102,8 @@ hiddenimports = [
     'backend.camoufox_worker',
     'backend.chromium_worker',
     'backend.fingerprint_presets',
+    'backend.geoip_db',
+    'backend.self_check',
     'backend.process_utils',
     'backend.proxy_pool',
     'backend.proxy_quality',
@@ -128,6 +141,10 @@ for pkg in (
     'camoufox',
     'browserforge',
     'apify_fingerprint_datapoints',
+    # geoip2/maxminddb: copy dist-info metadata too (geoip2.__init__ reads
+    # its version via importlib.metadata) + maxminddb's C extension binary.
+    'geoip2',
+    'maxminddb',
     'language_tags',
     'playwright',
     'patchright',
@@ -153,6 +170,7 @@ for pkg in (
     'camoufox',
     'browserforge',
     'apify_fingerprint_datapoints',
+    'maxminddb',
     'playwright',
     'patchright',
     *(['pythonnet', 'clr_loader'] if _sys.platform == 'win32' else []),
@@ -161,6 +179,10 @@ for pkg in (
         hiddenimports += collect_submodules(pkg)
     except Exception:
         pass
+
+# Only geoip2.database is used (camoufox.locale); skip geoip2.webservice so
+# PyInstaller does not drag in its aiohttp dependency.
+hiddenimports = [name for name in hiddenimports if name != 'geoip2.webservice']
 
 if _sys.platform == 'win32':
     hiddenimports += [
@@ -208,6 +230,8 @@ excludes = [
     'isort',
     'ruff',
     'undetected_playwright',
+    # geoip2.webservice imports aiohttp; unused by FoxDesk (database mode only).
+    'geoip2.webservice',
 ]
 
 a = Analysis(

@@ -16,6 +16,14 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+# Source mode runs this file directly (`python backend/chromium_worker.py`):
+# add the repo root so `import backend.*` (secret unsealing, font presets)
+# works. Frozen builds already have the bundle on sys.path.
+if not getattr(sys, "frozen", False):
+    _ROOT = Path(__file__).resolve().parent.parent
+    if str(_ROOT) not in sys.path:
+        sys.path.insert(0, str(_ROOT))
+
 
 running = True
 
@@ -28,7 +36,13 @@ _cmd_lock = threading.RLock()
 
 
 def emit(event: str, **payload: Any) -> None:
-    print(json.dumps({"event": event, **payload}, ensure_ascii=False), flush=True)
+    data = {"event": event, **payload}
+    try:
+        print(json.dumps(data, ensure_ascii=False), flush=True)
+    except UnicodeEncodeError:
+        # Stream refused non-ASCII (legacy Windows code page if reconfigure
+        # was unavailable): ASCII-escaped JSON is still valid for the parent.
+        print(json.dumps(data, ensure_ascii=True), flush=True)
 
 
 def stop_handler(signum: int, frame: object) -> None:
@@ -887,6 +901,12 @@ def run_browser(profile: dict[str, Any], profile_path: Path) -> int:
 
 
 def main() -> int:
+    try:
+        from backend.process_utils import force_utf8_stdio
+
+        force_utf8_stdio()
+    except Exception:
+        pass
     if len(sys.argv) != 2:
         print("usage: chromium_worker.py <runtime-profile.json>", file=sys.stderr)
         return 64

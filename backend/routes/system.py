@@ -33,8 +33,10 @@ from backend.engine_tools import (
     import_available,
     start_process,
 )
+from backend import geoip_db
 from backend.models import (
     ChannelUpdateRequest,
+    SelfCheckRequest,
     SetupStartRequest,
     SettingsUpdateRequest,
     TaskRequest,
@@ -42,7 +44,7 @@ from backend.models import (
     UpdateInstallRequest,
 )
 from backend.profile_logic import detect_google_chrome_install, normalize_engine_name
-from backend.wiring import proxy_health, setup_manager, update_manager
+from backend.wiring import proxy_health, self_check_manager, setup_manager, update_manager
 
 router = APIRouter()
 
@@ -78,7 +80,7 @@ def system() -> dict[str, Any]:
             "command": (
                 ["bundled"]
                 if getattr(sys, "frozen", False)
-                else [sys.executable, "-m", "pip", "install", "camoufox"]
+                else [sys.executable, "-m", "pip", "install", "camoufox[geoip]"]
             ),
         },
         {
@@ -140,6 +142,12 @@ def system() -> dict[str, Any]:
         "first_run": first_run,
         "needs_setup": first_run or bool(setup.get("needs_setup")),
         "setup": setup,
+        "selfcheck": self_check_manager.status(),
+        "geoip": {
+            "geoip2_available": geoip_db.geoip2_available(),
+            "mmdb_path": str(geoip_db.mmdb_path(DATA_DIR)),
+            "mmdb_valid": geoip_db.is_valid_mmdb(geoip_db.mmdb_path(DATA_DIR)),
+        },
         "github_repo": GITHUB_REPO,
         "api_auth": True,
         "api_token_header": "X-FoxDesk-Token",
@@ -256,6 +264,12 @@ def export_diagnostics() -> dict[str, Any]:
         "github_repo": GITHUB_REPO,
         "settings": settings_view,
         "setup": setup_manager.status(),
+        "selfcheck": self_check_manager.status(),
+        "geoip": {
+            "geoip2_available": geoip_db.geoip2_available(),
+            "mmdb_path": str(geoip_db.mmdb_path(DATA_DIR)),
+            "mmdb_valid": geoip_db.is_valid_mmdb(geoip_db.mmdb_path(DATA_DIR)),
+        },
         "profile_count": len(store.all()),
         "proxy_count": len(proxy_pool.all()),
         "running_sessions": sum(1 for s in registry.list("session") if s.get("status") == "running"),
@@ -280,6 +294,21 @@ def export_diagnostics() -> dict[str, Any]:
     atomic_write_json(out_path, payload)
     activity.log("diagnostics_export", str(out_path))
     return {"ok": True, "path": str(out_path)}
+
+
+@router.get("/api/system/selfcheck/status")
+def system_selfcheck_status() -> dict[str, Any]:
+    """Current/last self-check run (checks, logs, summary)."""
+    return self_check_manager.status()
+
+
+@router.post("/api/system/selfcheck/run")
+def system_selfcheck_run(request: SelfCheckRequest | None = None) -> dict[str, Any]:
+    """Run the environment self-check; repair missing components by default."""
+    req = request or SelfCheckRequest()
+    result = self_check_manager.start(repair=bool(req.repair))
+    activity.log("selfcheck_run", f"repair={bool(req.repair)}")
+    return result
 
 
 @router.post("/api/system/health")
@@ -454,8 +483,8 @@ def start_task(name: str, request: TaskRequest | None = None) -> dict[str, Any]:
                 raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     if name == "install":
-        command = [sys.executable, "-m", "pip", "install", "camoufox", *args]
-        label = "pip install camoufox"
+        command = [sys.executable, "-m", "pip", "install", "camoufox[geoip]", *args]
+        label = "pip install camoufox[geoip]"
         timeout = 120.0  # pip install can take a while
     elif name == "fetch":
         command = camoufox_command(name, *args)

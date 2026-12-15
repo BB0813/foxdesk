@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.6.4 — 2026-12-16 — self-check & repair + GeoIP fix (issue #10)
+
+- New **Self-check & Repair** (System page →「自检修复」/ "Self-check & Repair"):
+  one click checks *data dir / Camoufox package / GeoIP extra / fingerprint
+  datapoints / Camoufox browser / GeoIP database* and auto-repairs what it
+  can — source mode `pip install` of missing packages, in-process Camoufox
+  browser + addons download (mirror fallback), and atomic GeoLite2-City.mmdb
+  download. Frozen builds never try to pip-install at runtime: missing
+  bundled pieces are reported with an update/reinstall hint. Results panel +
+  live logs via `GET /api/system/selfcheck/status` and
+  `POST /api/system/selfcheck/run`; `/api/system` now also exposes
+  `selfcheck` and `geoip` status; System Info shows GeoIP support state.
+- First-run guided setup now also probes the GeoIP extra (`geoip2`) and
+  triggers the source-mode `pip install camoufox[geoip]` repair when missing;
+  frozen package probe mentions GeoIP components too.
+- Fixed issue #10 (GeoIP on Windows installer): `requirements.txt` now installs
+  `camoufox[geoip]` (geoip2 + maxminddb) and `foxdesk.spec` bundles both, so
+  the GeoIP toggle no longer fails with "Please install the geoip extra". The
+  GeoLite2-City.mmdb database now lives under the user data dir (`geoip/`)
+  instead of the app's `_internal` package dir, is downloaded atomically with
+  ghproxy fallbacks during setup, and is lazily ensured before a geoip launch.
+- Fixed Windows Chinese-locale worker crash (`'gbk' codec can't encode
+  character ...` in `emit()`): workers reconfigure stdout/stderr to UTF-8 and
+  the parent spawns workers with UTF-8 decoding (+ `PYTHONIOENCODING`/
+  `PYTHONUTF8`), so non-GBK characters (e.g. Korean font names) no longer kill
+  launches before the browser starts; emit also falls back to ASCII-escaped
+  JSON if a stream still refuses non-ASCII.
+- Source-mode workers add the repo root to `sys.path`, fixing `backend.*`
+  imports that were silently skipped when launched as scripts (proxy password
+  unsealing, font presets, GeoIP).
+
 ## 1.6.3 — 2026-11-14 — settings language selector + plugin id hardening
 
 - Settings (System) page: explicit Interface-language selector, synced with

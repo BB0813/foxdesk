@@ -15,7 +15,7 @@ from pathlib import Path
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 APP_NAME = "FoxDesk"
-APP_VERSION = "1.6.0"
+APP_VERSION = "1.6.4"
 LOCK_DIR = Path(tempfile.gettempdir()) / APP_NAME
 LOCK_FILE = LOCK_DIR / "instance.lock"
 MUTEX_NAME = "Local\\FoxDesk_SingleInstance_Mutex"
@@ -157,6 +157,12 @@ def wait_until_ready(port: int, timeout: float = 120.0) -> None:
 
 def start_server(port: int) -> subprocess.Popen[str]:
     creationflags = 0x08000000 if os.name == "nt" else 0
+    try:
+        from backend.process_utils import utf8_env
+
+        env = utf8_env()
+    except Exception:
+        env = None
     # Keep server output on disk: DEVNULL made frozen install problems
     # undiagnosable.
     try:
@@ -173,6 +179,7 @@ def start_server(port: int) -> subprocess.Popen[str]:
             stdout=out_log,
             stderr=err_log,
             text=True,
+            env=env,
             creationflags=creationflags,
         )
     return subprocess.Popen(
@@ -181,6 +188,7 @@ def start_server(port: int) -> subprocess.Popen[str]:
         stdout=out_log,
         stderr=err_log,
         text=True,
+        env=env,
         creationflags=creationflags,
     )
 
@@ -190,6 +198,12 @@ def run_worker_mode(runtime_path: str) -> int:
 
     Phase A: dispatch camoufox vs chromium from runtime JSON ``engine`` field.
     """
+    try:
+        from backend.process_utils import force_utf8_stdio
+
+        force_utf8_stdio()
+    except Exception:
+        pass
     sys.argv = [sys.argv[0], runtime_path]
     engine = "camoufox"
     try:
@@ -225,10 +239,16 @@ def run_worker_mode(runtime_path: str) -> int:
 
 
 def run_serve_mode(port: int) -> int:
-    import uvicorn
-
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
+    try:
+        from backend.process_utils import force_utf8_stdio
+
+        force_utf8_stdio()
+    except Exception:
+        pass
+    import uvicorn
+
     uvicorn.run("backend.app:app", host=HOST, port=port, log_level="error")
     return 0
 

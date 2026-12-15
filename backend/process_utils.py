@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import os
 import signal
 import subprocess
@@ -8,6 +9,44 @@ from typing import Any
 
 
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+
+
+def force_utf8_stdio() -> None:
+    """Reconfigure stdout/stderr to UTF-8 (errors=replace).
+
+    Workers print JSON with ``ensure_ascii=False``. On Windows the inherited
+    pipe defaults to the ANSI code page (GBK/cp936 on Chinese systems), so the
+    first character outside that code page (e.g. a Korean font name in a
+    profile's font list) raises UnicodeEncodeError inside ``emit()`` and kills
+    the worker before the browser launches. The parent reads worker output as
+    UTF-8 (engine_tools.start_process), so both ends must agree.
+    """
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name, None)
+        if stream is None:
+            continue
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+            continue
+        except Exception:
+            pass
+        try:
+            buffer = getattr(stream, "buffer", None)
+            if buffer is not None:
+                wrapped = io.TextIOWrapper(
+                    buffer, encoding="utf-8", errors="replace", line_buffering=True
+                )
+                setattr(sys, name, wrapped)
+        except Exception:
+            pass
+
+
+def utf8_env(base: dict[str, str] | None = None) -> dict[str, str]:
+    """Copy an environment and force child Python programs to use UTF-8 I/O."""
+    env = dict(os.environ if base is None else base)
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONUTF8"] = "1"
+    return env
 
 
 def kill_process_tree(pid: int, *, force: bool = False) -> None:

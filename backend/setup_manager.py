@@ -9,6 +9,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from backend import geoip_db
+from backend.process_utils import utf8_env
+
 
 @dataclass
 class SetupStep:
@@ -97,6 +100,8 @@ class SetupManager:
     def needs_setup(self) -> bool:
         if not self.import_available("camoufox"):
             return True
+        if not geoip_db.geoip2_available():
+            return True
         ready, _ = self._browser_ready()
         return not ready
 
@@ -180,6 +185,9 @@ class SetupManager:
                 command,
                 cwd=str(self.root),
                 text=True,
+                encoding="utf-8",
+                errors="replace",
+                env=utf8_env(),
                 capture_output=True,
                 timeout=timeout,
                 creationflags=self.create_no_window,
@@ -229,12 +237,15 @@ class SetupManager:
         self._set_step("check", "done", detail)
 
     def _probe_camoufox_bundle(self) -> tuple[bool, str]:
-        """Verify camoufox + fingerprint datapoints are importable."""
+        """Verify camoufox + GeoIP extra + fingerprint datapoints are importable."""
         try:
             import camoufox  # noqa: F401
             import apify_fingerprint_datapoints
             from camoufox import fingerprints  # noqa: F401
             from camoufox.pkgman import INSTALL_DIR  # noqa: F401
+
+            if not geoip_db.geoip2_available():
+                return False, "missing GeoIP extra (geoip2); install camoufox[geoip]"
 
             # Ensure zip datapoints exist on disk (common frozen packaging miss).
             data_dir = Path(apify_fingerprint_datapoints.__file__).resolve().parent / "data"
@@ -253,14 +264,14 @@ class SetupManager:
     def _step_package(self) -> None:
         self._set_step("package", "running")
         if self.is_frozen:
-            # Bundled app must ship camoufox; pip against FoxDesk.exe is invalid.
+            # Bundled app must ship camoufox + geoip extra; pip against FoxDesk.exe is invalid.
             ok, detail = self._probe_camoufox_bundle()
             if ok:
                 self._set_step("package", "skipped", "bundled in app")
                 self._log(f"package: camoufox bundled ({detail})")
                 return
             raise RuntimeError(
-                "安装包缺少 Camoufox/指纹数据组件。请卸载旧版后安装最新 FoxDesk，"
+                "安装包缺少 Camoufox/GeoIP/指纹数据组件。请卸载旧版后安装最新 FoxDesk，"
                 "或改用源码模式运行。"
                 f" ({detail})"
             )
@@ -271,7 +282,8 @@ class SetupManager:
             self._log(f"package: already installed ({detail})")
             return
 
-        cmd = [sys.executable, "-m", "pip", "install", "--upgrade", "camoufox"]
+        # [geoip] extra so the GeoIP toggle works in source mode too.
+        cmd = [sys.executable, "-m", "pip", "install", "--upgrade", "camoufox[geoip]"]
         result = self._run(cmd, timeout=300)
         ok, detail = self._probe_camoufox_bundle()
         if not result.get("ok") or not ok:
@@ -404,20 +416,35 @@ class SetupManager:
         with self._with_github_mirror(prefix):
             from camoufox.__main__ import CamoufoxUpdate
             from camoufox.addons import DefaultAddons, maybe_download_addons
-            from camoufox.locale import ALLOW_GEOIP, download_mmdb
 
             self._log("fetch: CamoufoxUpdate().update()")
             CamoufoxUpdate().update()
-            if ALLOW_GEOIP:
-                self._log("fetch: download GeoIP mmdb")
-                try:
-                    download_mmdb()
-                except Exception as exc:
-                    self._log(f"geoip download skipped: {exc}")
             try:
                 maybe_download_addons(list(DefaultAddons))
             except Exception as exc:
                 self._log(f"addons download skipped: {exc}")
+
+    def _ensure_geoip_db(self, prefix: str | None) -> None:
+        """Make sure FoxDesk's persistent GeoLite2-City.mmdb exists.
+
+        Best-effort: a failed download is logged and does not fail setup; the
+        worker retries on first launch of a geoip profile.
+        """
+        if not geoip_db.geoip2_available():
+            self._log("geoip: geoip2 module missing — GeoIP toggle unavailable in this build")
+            return
+        path = geoip_db.mmdb_path()
+        if geoip_db.is_valid_mmdb(path):
+            self._log(f"geoip: database ready at {path}")
+            return
+        self._log(f"geoip: downloading {geoip_db.MMDB_FILENAME} (~48 MB)")
+        try:
+            geoip_db.ensure_mmdb(
+                mirror_prefixes=[prefix] if prefix else [],
+                log=self._log,
+            )
+        except Exception as exc:
+            self._log(f"geoip download skipped: {exc}")
 
     def _fetch_commands(self, channel: str) -> list[list[str]]:
         commands: list[list[str]] = []
@@ -480,6 +507,9 @@ class SetupManager:
         ready, detail = self._browser_ready()
         if not ready:
             raise RuntimeError(detail or "verification failed")
+        # Runs for every pipeline (fresh install, browser already present,
+        # CLI-fetched): fetch the GeoIP database once into the data dir.
+        self._ensure_geoip_db(self._mirror_prefix(self.state.channel or "github"))
         ver = detail
         try:
             from camoufox.pkgman import installed_verstr

@@ -10,6 +10,15 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+# Source mode runs this file directly (`python backend/camoufox_worker.py`):
+# Python puts only backend/ on sys.path, so `import backend.*` used by proxy
+# secret unsealing / font presets / GeoIP would silently fail. Frozen builds
+# already have the bundle on sys.path.
+if not getattr(sys, "frozen", False):
+    _ROOT = Path(__file__).resolve().parent.parent
+    if str(_ROOT) not in sys.path:
+        sys.path.insert(0, str(_ROOT))
+
 
 running = True
 _page_holder: dict[str, Any] = {"page": None, "context": None}
@@ -17,7 +26,13 @@ _cmd_lock = threading.RLock()
 
 
 def emit(event: str, **payload: Any) -> None:
-    print(json.dumps({"event": event, **payload}, ensure_ascii=False), flush=True)
+    data = {"event": event, **payload}
+    try:
+        print(json.dumps(data, ensure_ascii=False), flush=True)
+    except UnicodeEncodeError:
+        # Stream refused non-ASCII (legacy Windows code page if reconfigure
+        # was unavailable): ASCII-escaped JSON is still valid for the parent.
+        print(json.dumps(data, ensure_ascii=True), flush=True)
 
 
 def stop_handler(signum: int, frame: object) -> None:
@@ -269,9 +284,23 @@ def apply_imported_cookies(context_or_page: Any, profile: dict[str, Any]) -> int
         return 0
 
 
+def _prepare_geoip_db() -> None:
+    """Configure + download the GeoIP mmdb before Camoufox builds launch options."""
+    try:
+        from backend.geoip_db import prepare_for_launch
+    except Exception as exc:
+        raise RuntimeError(f"GeoIP support unavailable: {exc}") from exc
+    try:
+        prepare_for_launch(log=lambda msg: emit("warning", message=msg))
+    except Exception as exc:
+        raise RuntimeError(f"GeoIP setup failed: {exc}") from exc
+
+
 def safe_launch_kwargs(profile: dict[str, Any]) -> dict[str, Any]:
     """Build kwargs; if webgl_config sampling fails, drop it and rely on config."""
     kwargs = build_kwargs(profile)
+    if kwargs.get("geoip"):
+        _prepare_geoip_db()
     try:
         from camoufox.utils import launch_options
 
@@ -564,7 +593,11 @@ def run_browser(profile: dict[str, Any], profile_path: Path) -> int:
         emit("error", message=f"failed to import camoufox: {exc}")
         return 2
 
-    kwargs = safe_launch_kwargs(profile)
+    try:
+        kwargs = safe_launch_kwargs(profile)
+    except Exception as exc:
+        emit("error", message=str(exc))
+        return 1
     startup_url = (profile.get("startup_url") or "").strip()
     emit("launching", kwargs={k: ("***" if k == "proxy" else v) for k, v in kwargs.items()})
 
@@ -648,7 +681,11 @@ def run_server(profile: dict[str, Any], profile_path: Path) -> int:
         emit("error", message=f"failed to import camoufox.server: {exc}")
         return 2
 
-    kwargs = safe_launch_kwargs(profile)
+    try:
+        kwargs = safe_launch_kwargs(profile)
+    except Exception as exc:
+        emit("error", message=str(exc))
+        return 2
     kwargs.pop("persistent_context", None)
     kwargs.pop("user_data_dir", None)
     # no_viewport is a context option; launch_server uses BrowserType.launch()
@@ -823,6 +860,12 @@ def run_server(profile: dict[str, Any], profile_path: Path) -> int:
 
 
 def main() -> int:
+    try:
+        from backend.process_utils import force_utf8_stdio
+
+        force_utf8_stdio()
+    except Exception:
+        pass
     if len(sys.argv) != 2:
         print("usage: camoufox_worker.py <runtime-profile.json>", file=sys.stderr)
         return 64

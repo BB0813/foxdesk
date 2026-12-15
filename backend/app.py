@@ -56,6 +56,7 @@ from backend.models import (  # noqa: F401  (re-exports)
     ChannelUpdateRequest,
     BatchLaunchRequest,
     BatchStopRequest,
+    SelfCheckRequest,
     SetupStartRequest,
     SettingsUpdateRequest,
     UpdateCheckRequest,
@@ -199,4 +200,5 @@ app.include_router(backups_router)
 # --- Backwards-compatible singleton aliases (tests / tooling) ---
 update_manager = wiring.update_manager  # noqa: F401
 setup_manager = wiring.setup_manager  # noqa: F401
+self_check_manager = wiring.self_check_manager  # noqa: F401
 proxy_health = wiring.proxy_health  # noqa: F401

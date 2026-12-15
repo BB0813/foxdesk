@@ -198,6 +198,10 @@ class SetupStartRequest(BaseModel):
     force: bool = False
 
 
+class SelfCheckRequest(BaseModel):
+    repair: bool = True
+
+
 class SettingsUpdateRequest(BaseModel):
     update_mirror: str | None = None
     github_token: str | None = None

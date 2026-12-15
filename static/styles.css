@@ -832,6 +832,66 @@ button.tag:hover { color: var(--text); background: var(--border); }
 .install-step.done .step-index { background: var(--success); color: #fff; }
 .install-flow code { font-size: 11px; }
 
+.selfcheck-panel {
+  margin: 0 16px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius);
+  background: var(--layer-alt);
+}
+.selfcheck-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.selfcheck-head strong { font-size: var(--body); font-weight: 600; }
+.selfcheck-head strong.ok { color: var(--success); }
+.selfcheck-head strong.warn { color: var(--warning); }
+.selfcheck-head strong.fail { color: var(--danger); }
+.selfcheck-status { font-size: var(--caption); color: var(--muted); }
+.selfcheck-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 8px;
+}
+.selfcheck-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  font-size: var(--caption);
+}
+.selfcheck-item .selfcheck-dot {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--surface-strong);
+  color: var(--muted);
+}
+.selfcheck-item.ok .selfcheck-dot,
+.selfcheck-item.repaired .selfcheck-dot { background: var(--success); color: #fff; }
+.selfcheck-item.missing .selfcheck-dot { background: var(--warning); color: #111; }
+.selfcheck-item.failed .selfcheck-dot { background: var(--danger); color: #fff; }
+.selfcheck-item.running .selfcheck-dot { background: var(--primary); color: #fff; }
+.selfcheck-item strong { display: block; font-size: var(--caption); color: var(--text); }
+.selfcheck-item small { display: block; margin-top: 2px; color: var(--muted); word-break: break-word; }
+.selfcheck-panel .setup-log { max-height: 120px; margin: 8px 0 0; }
+
 .channel-bar {
   display: flex;
   align-items: center;

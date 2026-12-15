@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>FoxDesk</title>
     <link rel="icon" type="image/png" href="/assets/logo.png" />
-    <link rel="stylesheet" href="/assets/styles.css?v=20" />
+    <link rel="stylesheet" href="/assets/styles.css?v=21" />
   </head>
   <body>
     <!-- ═══ Sidebar ═══ -->
@@ -679,6 +679,10 @@
                 <button class="button secondary" data-task="install" type="button"><span data-i18n="taskInstall">安装</span></button>
                 <button class="button secondary" data-task="version" type="button"><span data-i18n="taskVersion">版本</span></button>
                 <button class="button secondary" data-task="path" type="button"><span data-i18n="taskPath">路径</span></button>
+                <button class="button secondary" id="selfCheckBtn" type="button">
+                  <i data-lucide="shield-check"></i>
+                  <span data-i18n="selfCheck">自检修复</span>
+                </button>
                 <button class="button secondary" id="healthCheckBtn" type="button"><span data-i18n="healthCheck">健康检查</span></button>
                 <button class="button secondary" id="cleanupRuntimeBtn" type="button"><span data-i18n="cleanupRuntime">清理运行时</span></button>
                 <button class="button secondary" id="checkUpdateBtn" type="button"><span data-i18n="checkUpdate">检查更新</span></button>
@@ -686,6 +690,14 @@
               </div>
             </div>
             <div id="healthResult" style="padding:0 16px 12px;font-size:12px;color:var(--muted)"></div>
+            <div class="selfcheck-panel hidden" id="selfCheckPanel">
+              <div class="selfcheck-head">
+                <strong id="selfCheckSummary"></strong>
+                <span class="selfcheck-status" id="selfCheckStatusText"></span>
+              </div>
+              <ul class="selfcheck-list" id="selfCheckList"></ul>
+              <pre class="setup-log" id="selfCheckLog"></pre>
+            </div>
             <div class="install-flow" id="installFlow"></div>
             <div class="channel-bar" id="channelBar">
               <span data-i18n="downloadSource">下载源</span>
@@ -868,6 +880,6 @@
       <button class="ctx-item danger" data-action="delete" type="button"><i data-lucide="trash-2"></i> <span data-i18n="delete">删除</span></button>
     </div>
     <script src="/assets/lucide.min.js"></script>
-    <script src="/assets/app.js?v=15"></script>
+    <script src="/assets/app.js?v=16"></script>
   </body>
 </html>

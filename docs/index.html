@@ -190,12 +190,12 @@ python desktop.py</pre>
       <p>用户数据目录：<code>%APPDATA%\FoxDesk</code>（旧版 <code>CamoufoxManager</code> 会自动迁移）。</p>
 
       <h3>方式二：下载安装包</h3>
-      <p>从 <a href="https://github.com/BB0813/foxdesk/releases">GitHub Releases</a> 下载当前稳定线 <strong>v1.6.3</strong>（双引擎 + Patchright）。无需安装 Python 环境（打包形态）。</p>
+      <p>从 <a href="https://github.com/BB0813/foxdesk/releases">GitHub Releases</a> 下载当前稳定线 <strong>v1.6.4</strong>（双引擎 + Patchright）。无需安装 Python 环境（打包形态）。</p>
 
       <div class="card">
         <h3 style="margin-top:0">🪟 Windows</h3>
-        <p><strong>安装版</strong>：<code>FoxDesk-1.6.3-Setup.exe</code> — 双击安装到 <code>%LOCALAPPDATA%\Programs\FoxDesk</code>，开始菜单/桌面快捷方式启动。应用内「一键更新」可用（SHA256 校验）。</p>
-        <p><strong>便携版</strong>：解压 <code>FoxDesk-windows-x64-1.6.0.zip</code> 到任意目录，双击 <code>FoxDesk.exe</code>。数据目录在 <code>%APPDATA%\FoxDesk</code>，与安装版互通。</p>
+        <p><strong>安装版</strong>：<code>FoxDesk-1.6.4-Setup.exe</code> — 双击安装到 <code>%LOCALAPPDATA%\Programs\FoxDesk</code>，开始菜单/桌面快捷方式启动。应用内「一键更新」可用（SHA256 校验）。</p>
+        <p><strong>便携版</strong>：解压 <code>FoxDesk-windows-x64-1.6.4.zip</code> 到任意目录，双击 <code>FoxDesk.exe</code>。数据目录在 <code>%APPDATA%\FoxDesk</code>，与安装版互通。</p>
       </div>
 
       <div class="card">
@@ -204,8 +204,8 @@ python desktop.py</pre>
         <pre>curl -fsSL https://bb0813.github.io/foxdesk/tools/install-linux.sh | sudo bash</pre>
         <p>脚本自动完成：下载最新版（直连失败自动切 ghproxy/ghfast 镜像）→ SHA256 校验 → 解压到 /opt/FoxDesk → 创建 <code>foxdesk</code> 命令和桌面快捷方式 → 检查运行库。</p>
         <p><strong>手动安装</strong>：</p>
-        <pre>wget https://github.com/BB0813/foxdesk/releases/download/v1.6.3/FoxDesk-linux-x64-1.6.3.tar.gz
-tar -xzf FoxDesk-linux-x64-1.6.0.tar.gz
+        <pre>wget https://github.com/BB0813/foxdesk/releases/download/v1.6.4/FoxDesk-linux-x64-1.6.4.tar.gz
+tar -xzf FoxDesk-linux-x64-1.6.4.tar.gz
 cd FoxDesk && chmod +x FoxDesk
 ./FoxDesk                 # 图形界面（需要 WebKit/GTK 运行库）
 ./FoxDesk --serve 8765    # 无图形环境：本地 API 服务
@@ -218,8 +218,8 @@ cd FoxDesk && chmod +x FoxDesk
 
       <div class="card">
         <h3 style="margin-top:0">🍎 macOS（实验性，未签名）</h3>
-        <p><strong>下载</strong>：<code>FoxDesk-macos-1.6.0.zip</code>（Intel；Apple Silicon 需 Rosetta 2）</p>
-        <pre>unzip FoxDesk-macos-1.6.0.zip
+        <p><strong>下载</strong>：<code>FoxDesk-macos-1.6.4.zip</code>（Intel；Apple Silicon 需 Rosetta 2）</p>
+        <pre>unzip FoxDesk-macos-1.6.4.zip
 # 解压出 FoxDesk/FoxDesk.app
 xattr -cr FoxDesk/FoxDesk.app    # 清除隔离标记（未签名应用必需）
 open FoxDesk/FoxDesk.app         # 或拖入「应用程序」后启动</pre>
@@ -242,7 +242,7 @@ brew install --cask foxdesk</pre>
       <h3>首次启动</h3>
       <p>Camoufox：进入「系统」标签页，按顺序执行：</p>
       <div class="card">
-        <p><strong>1. Install</strong> — 安装 Python 包 <code>pip install camoufox</code></p>
+        <p><strong>1. Install</strong> — 安装 Python 包 <code>pip install "camoufox[geoip]"</code>（含 GeoIP 依赖）</p>
         <p><strong>2. Fetch</strong> — 下载浏览器二进制文件 <code>camoufox fetch</code></p>
         <p><strong>3. Test</strong> — 运行自检（可选，可能耗时较长）</p>
       </div>
@@ -502,7 +502,16 @@ git push origin v1.6.1</pre>
       <!-- CHANGELOG -->
       <h2 id="changelog">更新日志</h2>
       <div class="card">
-        <h3>v1.6.3 <span class="badge p0">最新</span></h3>
+        <h3>v1.6.4 <span class="badge p0">最新</span></h3>
+        <p style="color:var(--muted)">2026-12-16</p>
+        <ul>
+          <li>新增「自检修复」：系统页一键检查运行环境并自动补装/补下载缺失组件（依赖包、Camoufox 浏览器、GeoIP 数据库）</li>
+          <li>修复 issue #10：Windows 安装版内置 camofox[geoip] 依赖（geoip2/maxminddb），GeoLite2-City.mmdb 存放到数据目录并自动下载</li>
+          <li>修复中文 Windows 下 worker 输出非 GBK 字符导致启动失败（统一 UTF-8 输出/解码）</li>
+        </ul>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <h3>v1.6.3</h3>
         <p style="color:var(--muted)">2026-11-14</p>
         <ul>
           <li>系统设置页新增「界面语言」下拉选择器（与侧栏中/EN 开关同步）</li>

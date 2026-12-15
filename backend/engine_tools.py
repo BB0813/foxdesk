@@ -25,6 +25,7 @@ from backend.engine_meta import (
     normalize_chromium_backend_name,
     normalize_engine_name,
 )
+from backend.process_utils import utf8_env
 
 
 def camoufox_command(*args: str) -> list[str]:
@@ -48,6 +49,9 @@ def run_short(command: list[str], timeout: int = 10) -> dict[str, Any]:
             command,
             cwd=ROOT,
             text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=utf8_env(),
             capture_output=True,
             timeout=timeout,
             creationflags=CREATE_NO_WINDOW,
@@ -255,6 +259,11 @@ def start_process(
         "args": command,
         "cwd": ROOT,
         "text": True,
+        # Workers/CLIs print UTF-8 JSON with ensure_ascii=False; decode it as
+        # UTF-8 regardless of the Windows ANSI code page (otherwise a non-GBK
+        # character such as a Korean font name kills the reader/worker).
+        "encoding": "utf-8",
+        "errors": "replace",
         "stdout": subprocess.PIPE,
         "stderr": subprocess.STDOUT,
         "bufsize": 1,
@@ -263,7 +272,7 @@ def start_process(
     if os.name != "nt":
         kwargs["start_new_session"] = True
     # Chromium may resolve browsers under FoxDesk data dir.
-    env = os.environ.copy()
+    env = utf8_env()
     browsers = DATA_DIR / "browsers"
     if browsers.exists():
         env.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(browsers))

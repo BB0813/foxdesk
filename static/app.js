@@ -229,6 +229,32 @@ const i18n = {
     proxyPoolSelect: "代理池引用",
     proxyManual: "手动填写 / 不使用池",
     healthCheck: "健康检查",
+    selfCheck: "自检修复",
+    selfCheckRunning: "正在自检修复…",
+    selfCheckOk: "自检通过，环境正常",
+    selfCheckRepaired: "自检完成，已自动修复 {n} 项",
+    selfCheckIssues: "自检完成，仍有 {n} 项问题",
+    selfCheckFailed: "自检失败",
+    selfCheckStart: "已开始自检修复",
+    selfCheckHint: "检查运行环境，发现问题自动补装/补下载",
+    checkDataDir: "数据目录",
+    checkPackage: "Camoufox 组件",
+    checkGeoipExtra: "GeoIP 依赖",
+    checkDatapoints: "指纹数据",
+    checkBrowser: "Camoufox 浏览器",
+    checkGeoipDb: "GeoIP 数据库",
+    checkPending: "等待中",
+    checkRunning: "进行中",
+    checkOk: "正常",
+    checkRepaired: "已修复",
+    checkMissing: "缺失",
+    checkFailed: "失败",
+    checkSkipped: "已跳过",
+    geoipStatus: "GeoIP 支持",
+    geoipReady: "geoip2 已就绪",
+    geoipMissing: "geoip2 缺失",
+    geoipDbReady: "数据库已下载",
+    geoipDbMissing: "数据库未下载",
     cleanupRuntime: "清理运行时",
     checkUpdate: "检查更新",
     firstRunTitle: "首次使用",
@@ -679,6 +705,32 @@ const i18n = {
     proxyPoolSelect: "Proxy pool ref",
     proxyManual: "Manual / none",
     healthCheck: "Health Check",
+    selfCheck: "Self-check & Repair",
+    selfCheckRunning: "Running self-check & repair…",
+    selfCheckOk: "Self-check passed — environment healthy",
+    selfCheckRepaired: "Self-check done — repaired {n} item(s)",
+    selfCheckIssues: "Self-check done — {n} issue(s) remain",
+    selfCheckFailed: "Self-check failed",
+    selfCheckStart: "Self-check repair started",
+    selfCheckHint: "Check runtime and auto-install/download whatever is missing",
+    checkDataDir: "Data directory",
+    checkPackage: "Camoufox package",
+    checkGeoipExtra: "GeoIP extra",
+    checkDatapoints: "Fingerprint data",
+    checkBrowser: "Camoufox browser",
+    checkGeoipDb: "GeoIP database",
+    checkPending: "Pending",
+    checkRunning: "Running",
+    checkOk: "OK",
+    checkRepaired: "Repaired",
+    checkMissing: "Missing",
+    checkFailed: "Failed",
+    checkSkipped: "Skipped",
+    geoipStatus: "GeoIP support",
+    geoipReady: "geoip2 ready",
+    geoipMissing: "geoip2 missing",
+    geoipDbReady: "database downloaded",
+    geoipDbMissing: "database missing",
     cleanupRuntime: "Cleanup Runtime",
     checkUpdate: "Check Updates",
     firstRunTitle: "First Run",
@@ -913,6 +965,8 @@ const state = {
   setupPollTimer: null,
   setupAutoStarted: false,
   setupBlocking: false,
+  selfCheck: null,
+  selfCheckTimer: null,
   updateInfo: null,
   updatePollTimer: null,
   updateModalOpen: false,
@@ -939,6 +993,7 @@ function setLanguage(lang) {
     button.classList.toggle("active", button.dataset.lang === lang);
   });
   renderSystem();
+  renderSelfCheck();
   renderProfiles();
   renderTemplates();
   renderProxyPool();
@@ -1698,6 +1753,8 @@ function renderSystem() {
   const path = (sys?.camoufox_path?.stdout || sys?.camoufox_path?.stderr || t("unavailable") || "").trim() || t("unavailable");
   const mirror = sys?.update_mirror || sys?.settings?.update_mirror || "ghproxy";
   const tokenSet = Boolean(sys?.github_token_set || sys?.settings?.github_token_set);
+  const geo = sys?.geoip || {};
+  const geoipLine = `${geo.geoip2_available ? t("geoipReady") : t("geoipMissing")} · ${geo.mmdb_valid ? t("geoipDbReady") : t("geoipDbMissing")}`;
   const stack = sys?.chromium_stack || {};
   const chrome = sys?.google_chrome || {};
   const pr = sys?.patchright_installed ?? stack.patchright;
@@ -1724,6 +1781,7 @@ function renderSystem() {
     <dt>${t("installedField")}</dt><dd>${sys?.camoufox_installed ? t("yes") : t("no")}</dd>
     <dt>${t("version")}</dt><dd>${escapeHtml(version)}</dd>
     <dt>${t("path")}</dt><dd>${escapeHtml(path)}</dd>
+    <dt>${t("geoipStatus")}</dt><dd>${escapeHtml(geoipLine)}</dd>
     <dt>${t("chromiumStack")}</dt><dd>${escapeHtml(chromiumLine || t("unavailable"))}</dd>
     <dt>${t("chromiumInstallHint")}</dt><dd style="font-family:ui-monospace,monospace;font-size:12px">${escapeHtml(installHint || "—")}</dd>
     <dt>${t("dataDir")}</dt><dd>${escapeHtml(sys?.data_dir || "")}</dd>
@@ -1768,7 +1826,14 @@ function renderSettingsForm() {
 
 async function loadSystem() {
   state.system = await api("/api/system");
+  if (state.system?.selfcheck) {
+    state.selfCheck = state.system.selfcheck;
+    if (state.selfCheck.status === "running" && !state.selfCheckTimer) {
+      state.selfCheckTimer = window.setInterval(pollSelfCheck, 1000);
+    }
+  }
   renderSystem();
+  renderSelfCheck();
   updateFirstRunBanner();
 }
 
@@ -3346,6 +3411,149 @@ async function runCleanupRuntime() {
   }
 }
 
+// --- Self-check & auto-repair ---
+function selfCheckItemLabel(id) {
+  const map = {
+    data_dir: t("checkDataDir"),
+    package: t("checkPackage"),
+    geoip_extra: t("checkGeoipExtra"),
+    datapoints: t("checkDatapoints"),
+    browser: t("checkBrowser"),
+    geoip_db: t("checkGeoipDb"),
+  };
+  return map[id] || id;
+}
+
+function selfCheckStatusLabel(status) {
+  const map = {
+    pending: t("checkPending"),
+    running: t("checkRunning"),
+    ok: t("checkOk"),
+    repaired: t("checkRepaired"),
+    missing: t("checkMissing"),
+    failed: t("checkFailed"),
+    skipped: t("checkSkipped"),
+  };
+  return map[status] || status;
+}
+
+function renderSelfCheck() {
+  const panel = $("#selfCheckPanel");
+  const btn = $("#selfCheckBtn");
+  const sc = state.selfCheck;
+  if (btn) btn.disabled = sc?.status === "running";
+  if (!panel) return;
+  if (!sc || sc.status === "idle") {
+    panel.classList.add("hidden");
+    return;
+  }
+  panel.classList.remove("hidden");
+  const summary = sc.summary || {};
+  const total = Number(summary.total || (sc.checks || []).length || 0);
+  const repaired = Number(summary.repaired || 0);
+  const issues = Number(summary.issues || 0);
+  const running = sc.status === "running";
+  const summaryEl = $("#selfCheckSummary");
+  const statusEl = $("#selfCheckStatusText");
+  if (summaryEl) {
+    summaryEl.classList.remove("ok", "warn", "fail");
+    if (running) {
+      summaryEl.textContent = t("selfCheckRunning");
+      if (statusEl) statusEl.textContent = t("selfCheckHint");
+    } else if (sc.status === "done" && issues === 0) {
+      summaryEl.textContent = repaired > 0
+        ? t("selfCheckRepaired").replace("{n}", repaired)
+        : t("selfCheckOk");
+      summaryEl.classList.add("ok");
+      if (statusEl) {
+        statusEl.textContent = repaired > 0
+          ? `${t("checkRepaired")} ${repaired}/${total}`
+          : `${t("checkOk")} ${summary.ok || total}/${total}`;
+      }
+    } else if (sc.status === "done") {
+      summaryEl.textContent = t("selfCheckIssues").replace("{n}", issues);
+      summaryEl.classList.add("fail");
+      if (statusEl) statusEl.textContent = `${t("checkFailed")} ${issues}/${total}`;
+    } else {
+      summaryEl.textContent = sc.error ? `${t("selfCheckFailed")}: ${sc.error}` : t("selfCheckFailed");
+      summaryEl.classList.add("fail");
+      if (statusEl) statusEl.textContent = "";
+    }
+  }
+  const listEl = $("#selfCheckList");
+  if (listEl) {
+    listEl.innerHTML = (sc.checks || [])
+      .map((item) => {
+        const st = item.status || "pending";
+        const icon = st === "ok" || st === "repaired" ? "✓" : st === "failed" ? "!" : st === "missing" ? "?" : st === "running" ? "…" : "·";
+        const detail = [item.detail, item.action].filter(Boolean).join(" · ");
+        return `<li class="selfcheck-item ${escapeAttr(st)}">
+          <span class="selfcheck-dot">${icon}</span>
+          <span>
+            <strong>${escapeHtml(selfCheckItemLabel(item.id))} — ${escapeHtml(selfCheckStatusLabel(st))}</strong>
+            ${detail ? `<small>${escapeHtml(detail)}</small>` : ""}
+          </span>
+        </li>`;
+      })
+      .join("");
+  }
+  const logEl = $("#selfCheckLog");
+  if (logEl) {
+    const logs = sc.logs || [];
+    logEl.textContent = logs.slice(-80).join("\n") || "…";
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+}
+
+function stopSelfCheckPolling() {
+  if (state.selfCheckTimer) {
+    window.clearInterval(state.selfCheckTimer);
+    state.selfCheckTimer = null;
+  }
+}
+
+async function pollSelfCheck() {
+  try {
+    state.selfCheck = await api("/api/system/selfcheck/status");
+    renderSelfCheck();
+    if (state.selfCheck.status !== "running") {
+      stopSelfCheckPolling();
+      const summary = state.selfCheck.summary || {};
+      if (state.selfCheck.status === "done") {
+        if ((summary.issues || 0) === 0) {
+          toast((summary.repaired || 0) > 0
+            ? t("selfCheckRepaired").replace("{n}", summary.repaired)
+            : t("selfCheckOk"));
+        } else {
+          toast(t("selfCheckIssues").replace("{n}", summary.issues));
+        }
+      } else if (state.selfCheck.status === "failed") {
+        toast(state.selfCheck.error || t("selfCheckFailed"));
+      }
+      await loadSystem();
+    }
+  } catch (_) {
+    // transient error while polling; keep polling
+  }
+}
+
+async function runSelfCheck() {
+  try {
+    stopSelfCheckPolling();
+    state.selfCheck = await api("/api/system/selfcheck/run", {
+      method: "POST",
+      body: JSON.stringify({ repair: true }),
+    });
+    toast(t("selfCheckStart"));
+    renderSelfCheck();
+    state.selfCheckTimer = window.setInterval(pollSelfCheck, 1000);
+    await pollSelfCheck();
+  } catch (err) {
+    toast(err.message);
+    renderSelfCheck();
+  }
+}
+
 function updateStatusLabel(info) {
   const status = info?.status || "idle";
   const map = {
@@ -4165,6 +4373,7 @@ function bindEvents() {
     if (!state.templates.length) loadTemplates();
     else renderTemplates();
   });
+  $("#selfCheckBtn")?.addEventListener("click", () => runSelfCheck());
   $("#healthCheckBtn")?.addEventListener("click", runHealthCheck);
   $("#cleanupRuntimeBtn")?.addEventListener("click", runCleanupRuntime);
   $("#checkUpdateBtn")?.addEventListener("click", () => checkForUpdates(false));

@@ -2,7 +2,7 @@
 
 Local dual-engine fingerprint browser manager — free, open source, privacy-first.
 
-**Current version: `1.6.3` (Stable)**
+**Current version: `1.6.4` (Stable)**
 
 <p align="center">
   <img src="static/logo.png" width="120" alt="FoxDesk Logo">
@@ -22,6 +22,7 @@ Local dual-engine fingerprint browser manager — free, open source, privacy-fir
 - **Scenario templates** — clean / e-commerce / automation / social / research / mobile window, etc.
 - **Proxy-environment matching** — exit IP classification (residential/datacenter), one-click timezone/locale matching, batch environment application
 - **Local backups** — password-encrypted `.fdk` export/restore (auto snapshot before restore)
+- **Self-check & repair** — one-click System page check that auto-installs/downloads missing components (packages, Camoufox browser, GeoIP database)
 - **In-app updates** — GitHub Releases + **ghproxy** mirror + optional token + SHA256
 - **Diagnostics export** — one-click redacted diagnostics bundle from the System page
 - **Local API token** — per-process `X-FoxDesk-Token` injected into the UI
@@ -59,6 +60,9 @@ curl -fsSL https://raw.githubusercontent.com/BB0813/foxdesk/main/tools/install-l
 git clone https://github.com/BB0813/foxdesk.git
 cd foxdesk
 python -m pip install -r requirements.txt
+# GeoIP: requirements.txt includes camoufox[geoip]; the GeoLite2-City.mmdb
+# database is downloaded (~48 MB) into the data dir's geoip/ on first setup
+# or first launch of a geoip-enabled profile.
 # Camoufox browser: use the System page "Install / Fetch" in the app,
 # or follow the Camoufox documentation.
 # Optional Chromium engine:

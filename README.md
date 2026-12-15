@@ -2,7 +2,7 @@
 
 本地双引擎指纹浏览器管理器 — 免费、开源、隐私优先。
 
-**当前版本：`1.6.3`（Stable）**
+**当前版本：`1.6.4`（Stable）**
 
 **语言 / Language：** 中文 | [English](README.en.md)
 
@@ -22,6 +22,7 @@
 - **场景模板** — 纯净 / 电商 / 自动化 / 社媒 / 调研 / 移动窗口 等
 - **代理环境匹配** — 出口 IP 归属检测（住宅/机房）、一键匹配时区/语言、批量套用环境设置
 - **本地备份** — 密码加密 `.fdk` 导出/恢复（恢复前自动快照）
+- **自检修复** — 系统页一键检查运行环境，发现问题自动补装/补下载（依赖包、Camoufox 浏览器、GeoIP 数据库）
 - **应用内更新** — GitHub Release + **ghproxy** + 可选 Token + SHA256
 - **诊断导出** — 系统页一键导出脱敏诊断包
 - **本机 API 令牌** — UI 注入 `X-FoxDesk-Token`
@@ -49,6 +50,8 @@ Linux 运行 GUI 需要 `libwebkit2gtk-4.1` 与 GTK3（`sudo apt install libwebk
 git clone https://github.com/BB0813/foxdesk.git
 cd foxdesk
 python -m pip install -r requirements.txt
+# GeoIP：requirements.txt 已含 camoufox[geoip] 依赖；GeoLite2-City.mmdb
+# 首次安装/首次启动开启 geoip 的档案时自动下载（约 48 MB）到数据目录 geoip/
 # Camoufox 浏览器：应用内「系统」页 Install / Fetch，或按 Camoufox 文档
 # 可选 Chromium 双引擎（1.4.0 / Phase A–C）：
 #   playwright install chromium
@@ -82,13 +85,13 @@ build.bat
 产物：
 
 - 便携版：`dist/FoxDesk/FoxDesk.exe`
-- 安装包：`installer_output/FoxDesk-1.6.0-Setup.exe`
+- 安装包：`installer_output/FoxDesk-1.6.4-Setup.exe`
 
 ### CI/CD
 
 ```bash
-git tag v1.6.0
-git push origin v1.6.0
+git tag v1.6.4
+git push origin v1.6.4
 ```
 
 - Workflow：`.github/workflows/build.yml`
@@ -137,7 +140,7 @@ FoxDesk 是**本机桌面工具**：
 - 指纹检测为静态一致性评分，**不是**反检测保证；Chromium + Patchright 仅降低部分自动化标记，**不保证**对齐商业指纹浏览器或支付通过
 - 无 Token 时仍可能遇到 GitHub 限流；1.2.0+ 会回退网页/Atom + ghproxy
 - 会话 `evaluate` / 截图仅限 browser 模式本地控制通道，**不是**远程 RPA 沙箱
-- 从旧版升级：建议直接装 1.6.0；Program Files 旧安装请先卸载
+- 从旧版升级：建议直接装 1.6.4；Program Files 旧安装请先卸载
 
 完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 

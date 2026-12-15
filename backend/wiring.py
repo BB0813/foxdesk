@@ -25,6 +25,7 @@ from backend.engine_tools import camoufox_command, import_available
 from backend.proxy_test import test_proxy_item_for_health
 from backend.proxy_health import ProxyHealthScheduler
 from backend.plugin_system import PluginManager
+from backend.self_check import SelfCheckManager
 from backend.setup_manager import SetupManager
 from backend.subscriptions import SubscriptionScheduler, SubscriptionStore
 from backend.update_manager import UpdateManager
@@ -82,6 +83,12 @@ setup_manager = SetupManager(
     import_available=import_available,
     channel_prefix=_channel_prefix,
     marker_path=DATA_DIR / "setup.completed",
+)
+
+self_check_manager = SelfCheckManager(
+    is_frozen=bool(getattr(sys, "frozen", False)),
+    root=ROOT if not getattr(sys, "frozen", False) else Path(sys.executable).resolve().parent,
+    data_dir=DATA_DIR,
 )
 
 

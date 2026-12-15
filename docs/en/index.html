@@ -305,7 +305,15 @@ python desktop.py</pre>
 
       <h2 id="changelog">Changelog</h2>
       <div class="card">
-        <h3>v1.6.3 <span class="badge p0">Latest</span></h3>
+        <h3>v1.6.4 <span class="badge p0">Latest</span></h3>
+        <ul>
+          <li>New Self-check &amp; Repair: one-click System page check that auto-installs/downloads missing components (packages, Camoufox browser, GeoIP database)</li>
+          <li>Fixed issue #10: the Windows installer now bundles the Camoufox GeoIP extra (geoip2/maxminddb); GeoLite2-City.mmdb is stored in the data dir and downloaded automatically</li>
+          <li>Fixed a Chinese-Windows worker crash on non-GBK output (UTF-8 stdio end to end)</li>
+        </ul>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <h3>v1.6.3</h3>
         <ul>
           <li>Settings page: explicit Interface-language selector (synced with the sidebar 中/EN toggle)</li>
           <li>Hardened plugin manifest id validation — invalid/traversal ids are skipped with a warning</li>
