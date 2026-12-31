@@ -354,10 +354,10 @@ jobs:
         include:
           - arch: arm64
             machine: arm64
-            runner: macos-14
+            runner: macos-15
           - arch: x64
             machine: x86_64
-            runner: macos-13
+            runner: macos-15-intel
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout
