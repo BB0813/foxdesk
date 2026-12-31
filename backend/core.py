@@ -23,43 +23,147 @@ from backend.models import Profile, ProfileIn, ProxyConfig
 
 
 def _config_home() -> Path:
+    """Return the platform's user configuration root.
+
+    ``FOXDESK_CONFIG_HOME`` is intentionally supported as a test/support
+    override. macOS follows Apple's Application Support convention rather
+    than Linux's ``~/.config``; older macOS FoxDesk builds used the latter and
+    are migrated by ``migrate_legacy_data`` below.
+    """
+    override = os.environ.get("FOXDESK_CONFIG_HOME")
+    if override:
+        return Path(override).expanduser()
     if os.name == "nt":
         base = os.environ.get("APPDATA")
         if base:
             return Path(base)
         return Path.home() / "AppData" / "Roaming"
+    if sys.platform == "darwin":
+        # Preserve an explicit XDG location used by older/source installs;
+        # otherwise use the native Application Support directory.
+        xdg = os.environ.get("XDG_CONFIG_HOME")
+        if xdg:
+            return Path(xdg).expanduser()
+        return Path.home() / "Library" / "Application Support"
     base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
-    return Path(base)
+    return Path(base).expanduser()
+
+
+def _legacy_app_data_dirs() -> list[Path]:
+    """Return old app-data locations that should be migrated into the new one."""
+    if sys.platform != "darwin" or os.environ.get("FOXDESK_CONFIG_HOME"):
+        return []
+    old_home = Path.home() / ".config"
+    # Merge the older manager state first, then let a newer FoxDesk profile
+    # file take precedence if both directories exist.
+    return [old_home / "CamoufoxManager", old_home / "FoxDesk"]
+
+
+def _has_entries(path: Path) -> bool:
+    """Best-effort directory probe that never prevents the app from starting."""
+    try:
+        return path.exists() and any(path.iterdir())
+    except OSError:
+        return False
+
+
+def _rewrite_migrated_profile_paths(
+    target_root: Path, source_root: Path, destination_root: Path | None = None
+) -> None:
+    """Move absolute profile data paths along with a migrated data root."""
+    profile_file = target_root / "profiles.json"
+    try:
+        raw = json.loads(profile_file.read_text(encoding="utf-8"))
+        entries = raw.get("profiles") if isinstance(raw, dict) else raw
+        if not isinstance(entries, list):
+            return
+        source_resolved = source_root.expanduser().resolve()
+        target_resolved = (destination_root or target_root).resolve()
+        changed = False
+        for item in entries:
+            if not isinstance(item, dict):
+                continue
+            value = item.get("user_data_dir")
+            if not value:
+                continue
+            try:
+                candidate = Path(str(value)).expanduser().resolve()
+                relative = candidate.relative_to(source_resolved)
+            except (OSError, ValueError):
+                continue
+            item["user_data_dir"] = str(target_resolved / relative)
+            changed = True
+        if changed:
+            from backend.storage_util import atomic_write_json
+
+            atomic_write_json(profile_file, raw)
+    except (OSError, ValueError, json.JSONDecodeError):
+        # Migration is best effort; a malformed profile file is handled by the
+        # existing store validation path rather than blocking the app startup.
+        return
+
+
+def _migrate_tree_atomic(old_roots: list[Path], modern: Path, marker_name: str) -> bool:
+    """Copy legacy roots into a staging directory and publish only when complete."""
+    stage = modern.with_name(f".{modern.name}.migration-{uuid.uuid4().hex}")
+    try:
+        stage.mkdir(parents=True, exist_ok=False)
+        for old_dir in old_roots:
+            shutil.copytree(old_dir, stage, dirs_exist_ok=True)
+            _rewrite_migrated_profile_paths(stage, old_dir, modern)
+        modern.parent.mkdir(parents=True, exist_ok=True)
+        (stage / marker_name).write_text(", ".join(str(p) for p in old_roots), encoding="utf-8")
+        if modern.exists():
+            if _has_entries(modern):
+                raise OSError(f"destination became non-empty during migration: {modern}")
+            modern.rmdir()
+        stage.replace(modern)
+        return True
+    except Exception as exc:
+        try:
+            shutil.rmtree(stage, ignore_errors=True)
+        except OSError:
+            pass
+        print(f"Warning: could not migrate {old_roots} → {modern}: {exc}")
+        return False
 
 
 def get_app_data_dir() -> Path:
-    """Application data directory: %APPDATA%\\FoxDesk (legacy CamoufoxManager still migrated)."""
+    """Return the per-user FoxDesk data directory.
+
+    Windows uses ``%APPDATA%\\FoxDesk``; macOS uses
+    ``~/Library/Application Support/FoxDesk``; Linux uses
+    ``$XDG_CONFIG_HOME/FoxDesk`` or ``~/.config/FoxDesk``.
+    """
     home = _config_home()
     modern = home / "FoxDesk"
     legacy = home / "CamoufoxManager"
     # Prefer modern if it already has data; else legacy if only legacy exists.
-    if modern.exists() and any(modern.iterdir()):
+    if _has_entries(modern):
         return modern
-    if legacy.exists() and any(legacy.iterdir()) and not modern.exists():
+    if _has_entries(legacy) and not modern.exists():
         return legacy
     return modern
 
 
 def migrate_legacy_data() -> None:
-    """Migrate data from project ./data and CamoufoxManager → FoxDesk."""
+    """Migrate old app data locations and project-local data into FoxDesk."""
     home = _config_home()
     modern = home / "FoxDesk"
     legacy_app = home / "CamoufoxManager"
 
+    # 0) macOS builds before the Application Support migration used ~/.config.
+    # Merge old roots only when the new root is empty; never overwrite an
+    # already active installation with stale legacy data.
+    legacy_roots = [p for p in _legacy_app_data_dirs() if _has_entries(p)]
+    if not _has_entries(modern) and legacy_roots:
+        print(f"Migrating FoxDesk data from {legacy_roots} to {modern}")
+        _migrate_tree_atomic(legacy_roots, modern, ".migrated_from_legacy_config_home")
+
     # 1) CamoufoxManager → FoxDesk (directory rename/copy once)
-    if legacy_app.exists() and not modern.exists():
-        try:
-            print(f"Migrating app data from {legacy_app} to {modern}")
-            shutil.copytree(legacy_app, modern)
-            marker = modern / ".migrated_from_camoufoxmanager"
-            marker.write_text(str(legacy_app), encoding="utf-8")
-        except Exception as exc:
-            print(f"Warning: could not migrate CamoufoxManager → FoxDesk: {exc}")
+    if _has_entries(legacy_app) and not _has_entries(modern):
+        print(f"Migrating app data from {legacy_app} to {modern}")
+        _migrate_tree_atomic([legacy_app], modern, ".migrated_from_camoufoxmanager")
 
     app_data = get_app_data_dir()
     app_data.mkdir(parents=True, exist_ok=True)
@@ -91,7 +195,7 @@ def migrate_legacy_data() -> None:
                 pass
 
 
-APP_VERSION = "1.6.4"
+APP_VERSION = "1.6.5"
 GITHUB_REPO = "BB0813/foxdesk"
 
 if getattr(sys, "frozen", False):

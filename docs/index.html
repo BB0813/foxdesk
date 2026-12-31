@@ -186,16 +186,16 @@ python -m pip install -r requirements.txt
 #   playwright install chromium
 #   patchright install chromium
 python desktop.py</pre>
-      <p>或双击 <code>Start-FoxDesk.bat</code>（旧名 <code>Start-CamoufoxManager.bat</code> 仍可用）</p>
-      <p>用户数据目录：<code>%APPDATA%\FoxDesk</code>（旧版 <code>CamoufoxManager</code> 会自动迁移）。</p>
+      <p>或 Windows 双击 <code>Start-FoxDesk.bat</code>；macOS 源码目录双击 <code>Start-FoxDesk.command</code>。</p>
+      <p>用户数据目录：Windows <code>%APPDATA%\FoxDesk</code>；macOS <code>~/Library/Application Support/FoxDesk</code>；Linux <code>~/.config/FoxDesk</code>。</p>
 
       <h3>方式二：下载安装包</h3>
-      <p>从 <a href="https://github.com/BB0813/foxdesk/releases">GitHub Releases</a> 下载当前稳定线 <strong>v1.6.4</strong>（双引擎 + Patchright）。无需安装 Python 环境（打包形态）。</p>
+      <p>从 <a href="https://github.com/BB0813/foxdesk/releases">GitHub Releases</a> 下载当前稳定线 <strong>v1.6.5</strong>（双引擎 + Patchright）。无需安装 Python 环境（打包形态）。</p>
 
       <div class="card">
         <h3 style="margin-top:0">🪟 Windows</h3>
-        <p><strong>安装版</strong>：<code>FoxDesk-1.6.4-Setup.exe</code> — 双击安装到 <code>%LOCALAPPDATA%\Programs\FoxDesk</code>，开始菜单/桌面快捷方式启动。应用内「一键更新」可用（SHA256 校验）。</p>
-        <p><strong>便携版</strong>：解压 <code>FoxDesk-windows-x64-1.6.4.zip</code> 到任意目录，双击 <code>FoxDesk.exe</code>。数据目录在 <code>%APPDATA%\FoxDesk</code>，与安装版互通。</p>
+        <p><strong>安装版</strong>：<code>FoxDesk-1.6.5-Setup.exe</code> — 双击安装到 <code>%LOCALAPPDATA%\Programs\FoxDesk</code>，开始菜单/桌面快捷方式启动。应用内「一键更新」可用（SHA256 校验）。</p>
+        <p><strong>便携版</strong>：解压 <code>FoxDesk-windows-x64-1.6.5.zip</code> 到任意目录，双击 <code>FoxDesk.exe</code>。数据目录在 <code>%APPDATA%\FoxDesk</code>，与安装版互通。</p>
       </div>
 
       <div class="card">
@@ -204,8 +204,8 @@ python desktop.py</pre>
         <pre>curl -fsSL https://bb0813.github.io/foxdesk/tools/install-linux.sh | sudo bash</pre>
         <p>脚本自动完成：下载最新版（直连失败自动切 ghproxy/ghfast 镜像）→ SHA256 校验 → 解压到 /opt/FoxDesk → 创建 <code>foxdesk</code> 命令和桌面快捷方式 → 检查运行库。</p>
         <p><strong>手动安装</strong>：</p>
-        <pre>wget https://github.com/BB0813/foxdesk/releases/download/v1.6.4/FoxDesk-linux-x64-1.6.4.tar.gz
-tar -xzf FoxDesk-linux-x64-1.6.4.tar.gz
+        <pre>wget https://github.com/BB0813/foxdesk/releases/download/v1.6.5/FoxDesk-linux-x64-1.6.5.tar.gz
+tar -xzf FoxDesk-linux-x64-1.6.5.tar.gz
 cd FoxDesk && chmod +x FoxDesk
 ./FoxDesk                 # 图形界面（需要 WebKit/GTK 运行库）
 ./FoxDesk --serve 8765    # 无图形环境：本地 API 服务
@@ -217,22 +217,17 @@ cd FoxDesk && chmod +x FoxDesk
       </div>
 
       <div class="card">
-        <h3 style="margin-top:0">🍎 macOS（实验性，未签名）</h3>
-        <p><strong>下载</strong>：<code>FoxDesk-macos-1.6.4.zip</code>（Intel；Apple Silicon 需 Rosetta 2）</p>
-        <pre>unzip FoxDesk-macos-1.6.4.zip
-# 解压出 FoxDesk/FoxDesk.app
-xattr -cr FoxDesk/FoxDesk.app    # 清除隔离标记（未签名应用必需）
-open FoxDesk/FoxDesk.app         # 或拖入「应用程序」后启动</pre>
-        <p><strong>首次打开被 Gatekeeper 拦截</strong>是正常现象（应用未做 Apple 公证），三种处理任选：</p>
-        <ul>
-          <li>右键 <code>FoxDesk.app</code> → 打开（仅第一次需要确认）</li>
-          <li>终端执行 <code>xattr -cr FoxDesk/FoxDesk.app</code></li>
-          <li>系统设置 → 隐私与安全性 → 「仍要打开」</li>
-        </ul>
-        <p><strong>无 quarantine 安装</strong>（推荐开发者）：</p>
-        <pre>brew tap BB0813/foxdesk
-brew install --cask foxdesk</pre>
-        <p><strong>数据目录</strong>：<code>~/Library/Application Support/FoxDesk</code>。xray 隧道插件会自动下载 macOS 版内核。</p>
+        <h3 style="margin-top:0">🍎 macOS（实验性）</h3>
+        <p><strong>Apple Silicon</strong>：<code>FoxDesk-macos-arm64-1.6.5.zip</code>；<strong>Intel</strong>：<code>FoxDesk-macos-x64-1.6.5.zip</code>。两个包都是原生架构 `.app`，不是 Rosetta 兼容包。</p>
+        <p><strong>自动安装（推荐）</strong>：</p>
+        <pre>bash tools/install-macos.sh
+# 指定版本：bash tools/install-macos.sh 1.6.5</pre>
+        <p>脚本会识别 CPU 架构、下载最新版本、校验 SHA256，并安装到 <code>~/Applications/FoxDesk.app</code>。</p>
+        <p><strong>手动安装</strong>：</p>
+        <pre>unzip FoxDesk-macos-arm64-1.6.5.zip   # Intel 改成 x64
+open FoxDesk.app                      # 或拖入「应用程序」</pre>
+        <p>CI 使用 ad-hoc 签名但尚未 Apple 公证；首次被 Gatekeeper 拦截时右键 <code>FoxDesk.app</code> →「打开」。</p>
+        <p><strong>数据目录</strong>：<code>~/Library/Application Support/FoxDesk</code>。旧版 <code>~/.config/FoxDesk</code> 会首次启动时自动迁移。</p>
       </div>
 
       <h3>方式三：Web 调试模式</h3>
@@ -502,7 +497,7 @@ git push origin v1.6.1</pre>
       <!-- CHANGELOG -->
       <h2 id="changelog">更新日志</h2>
       <div class="card">
-        <h3>v1.6.4 <span class="badge p0">最新</span></h3>
+        <h3>v1.6.5 <span class="badge p0">最新</span></h3>
         <p style="color:var(--muted)">2026-12-16</p>
         <ul>
           <li>新增「自检修复」：系统页一键检查运行环境并自动补装/补下载缺失组件（依赖包、Camoufox 浏览器、GeoIP 数据库）</li>
@@ -574,7 +569,7 @@ git push origin v1.6.1</pre>
           <li>支持导入 vless:// 分享链接（reality / tls / ws / grpc）为隧道节点</li>
           <li>xray 内核桥接：节点自动转本地 SOCKS5 端口，档案直接使用</li>
           <li>桥接生命周期管理 + 启动/停止按钮 + 状态标签</li>
-          <li>需要自备 xray.exe（设置 xray_path 或放入 %APPDATA%/FoxDesk/bin）</li>
+          <li>需要自备 xray（设置 xray_path 或放入平台数据目录的 bin/；Windows 为 %APPDATA%/FoxDesk/bin，macOS 为 ~/Library/Application Support/FoxDesk/bin）</li>
         </ul>
       </div>
       <div class="card" style="margin-top:12px">

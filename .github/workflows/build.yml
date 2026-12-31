@@ -31,9 +31,13 @@ jobs:
       - name: Resolve version metadata
         id: meta
         shell: pwsh
+        env:
+          FOXDESK_INPUT_VERSION: ${{ github.event.inputs.version }}
+          FOXDESK_TAG_REF: ${{ github.ref_name }}
+          FOXDESK_PRERELEASE: ${{ github.event.inputs.prerelease }}
         run: |
-          $inputVersion = "${{ github.event.inputs.version }}"
-          $tagRef = "${{ github.ref_name }}"
+          $inputVersion = $env:FOXDESK_INPUT_VERSION
+          $tagRef = $env:FOXDESK_TAG_REF
           $fileVersion = (Get-Content VERSION -Raw).Trim()
 
           if ($inputVersion) {
@@ -46,9 +50,10 @@ jobs:
 
           $tag = "v$version"
           $isPre = "false"
+          if ($version -notmatch '^\d+\.\d+\.\d+([.-][0-9A-Za-z.-]+)?$') { throw "Invalid release version: $version" }
           if ($version -match 'beta|alpha|rc|pre') { $isPre = "true" }
-          if ("${{ github.event.inputs.prerelease }}" -eq "true") { $isPre = "true" }
-          if ("${{ github.event.inputs.prerelease }}" -eq "false" -and -not ($version -match 'beta|alpha|rc|pre')) { $isPre = "false" }
+          if ($env:FOXDESK_PRERELEASE -eq "true") { $isPre = "true" }
+          if ($env:FOXDESK_PRERELEASE -eq "false" -and -not ($version -match 'beta|alpha|rc|pre')) { $isPre = "false" }
 
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
@@ -273,12 +278,38 @@ jobs:
 
       - name: Resolve version
         id: meta
+        env:
+          FOXDESK_INPUT_VERSION: ${{ github.event.inputs.version }}
+          FOXDESK_TAG_REF: ${{ github.ref_name }}
         run: |
-          tagRef="${{ github.ref_name }}"
+          set -euo pipefail
+          inputVersion="${FOXDESK_INPUT_VERSION:-}"
+          tagRef="${FOXDESK_TAG_REF:-}"
           fileVersion="$(tr -d '[:space:]' < VERSION)"
-          version="${tagRef#v}"
-          [ "$version" = "$tagRef" ] && version="$fileVersion"
+          if [ -n "$inputVersion" ]; then
+            version="${inputVersion#v}"
+          else
+            version="${tagRef#v}"
+            [ "$version" = "$tagRef" ] && version="$fileVersion"
+          fi
+          printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$' || { echo "Invalid release version: $version"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Sync version into project files
+        env:
+          FOXDESK_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          python - <<'PY'
+          import os, re
+          from pathlib import Path
+          version = os.environ["FOXDESK_VERSION"]
+          Path("VERSION").write_text(version, encoding="utf-8")
+          for name in ("desktop.py", "backend/core.py"):
+              path = Path(name)
+              text = path.read_text(encoding="utf-8")
+              text = re.sub(r'APP_VERSION\s*=\s*"[^"]+"', f'APP_VERSION = "{version}"', text)
+              path.write_text(text, encoding="utf-8")
+          PY
 
       - name: Install dependencies
         run: |
@@ -314,101 +345,145 @@ jobs:
           retention-days: 30
 
   build-macos:
-    runs-on: macos-latest
+    # Build native bundles for both MacBook CPU families. Python extensions and
+    # Camoufox's downloaded browser are architecture-specific, so one native
+    # build is safer than pretending a single zip is universal.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            machine: arm64
+            runner: macos-14
+          - arch: x64
+            machine: x86_64
+            runner: macos-13
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # Same version resolution as build-linux; without it the packaged zip
-      # name rendered as FoxDesk-macos-.zip (empty steps.meta output).
-      - name: Resolve version
+      - name: Resolve version and verify architecture
         id: meta
+        env:
+          FOXDESK_INPUT_VERSION: ${{ github.event.inputs.version }}
+          FOXDESK_TAG_REF: ${{ github.ref_name }}
         run: |
-          tagRef="${{ github.ref_name }}"
+          set -euo pipefail
+          inputVersion="${FOXDESK_INPUT_VERSION:-}"
+          tagRef="${FOXDESK_TAG_REF:-}"
           fileVersion="$(tr -d '[:space:]' < VERSION)"
-          version="${tagRef#v}"
-          [ "$version" = "$tagRef" ] && version="$fileVersion"
+          if [ -n "$inputVersion" ]; then
+            version="${inputVersion#v}"
+          else
+            version="${tagRef#v}"
+            [ "$version" = "$tagRef" ] && version="$fileVersion"
+          fi
+          printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$' || { echo "Invalid release version: $version"; exit 1; }
+          actual="$(uname -m)"
+          expected="${{ matrix.machine }}"
+          [ "$actual" = "$expected" ] || { echo "runner architecture $actual != $expected"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "actual_arch=$actual" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+          cache: pip
+
+      - name: Sync version into project files
+        env:
+          FOXDESK_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          python - <<'PY'
+          import os, re
+          from pathlib import Path
+          version = os.environ["FOXDESK_VERSION"]
+          Path("VERSION").write_text(version, encoding="utf-8")
+          for name in ("desktop.py", "backend/core.py"):
+              path = Path(name)
+              text = path.read_text(encoding="utf-8")
+              text = re.sub(r'APP_VERSION\s*=\s*"[^"]+"', f'APP_VERSION = "{version}"', text)
+              path.write_text(text, encoding="utf-8")
+          PY
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt -r requirements-dev.txt
 
-      - name: Tests
+      - name: Tests and syntax checks
         env:
           PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
         run: |
-          python -m compileall backend desktop.py
+          python -m compileall backend desktop.py make_icns.py
+          node --check static/app.js
           python -m pytest tests -q --tb=short
 
-      - name: Build with PyInstaller
+      - name: Create macOS icon
+        run: python make_icns.py
+
+      - name: Build native app bundle
         run: python -m PyInstaller foxdesk.spec --noconfirm --clean --log-level WARN
 
-      - name: Smoke test serve mode
+      - name: Smoke test frozen app bundle
         run: |
+          set -euo pipefail
+          APP="dist/FoxDesk.app"
+          BIN="$APP/Contents/MacOS/FoxDesk"
+          test -d "$APP"
+          test -x "$BIN"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+          "$BIN" --serve 8798 > /tmp/foxdesk-serve.out 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
           python - <<'PY'
-          import os, sys, time, urllib.request, urllib.error
-          port = 8798
-          import uvicorn
-          server = uvicorn.Server(uvicorn.Config("backend.app:app", host="127.0.0.1", port=port, log_level="error"))
-          import threading
-          threading.Thread(target=server.run, daemon=True).start()
-          def req(path, headers=None):
-              r = urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers=headers or {})
+          import time, urllib.error, urllib.request
+          base = "http://127.0.0.1:8798"
+          def status(path, headers=None):
+              req = urllib.request.Request(base + path, headers=headers or {})
               try:
-                  with urllib.request.urlopen(r, timeout=5) as resp:
-                      return resp.status
-              except urllib.error.HTTPError as e:
-                  return e.code
+                  with urllib.request.urlopen(req, timeout=5) as response:
+                      return response.status
+              except urllib.error.HTTPError as exc:
+                  return exc.code
               except Exception:
                   return 0
           for _ in range(60):
-              if req("/api/system/ping") == 200:
+              if status("/api/system/ping") == 200:
                   break
               time.sleep(0.5)
           checks = [
-              ("ping", req("/api/system/ping") == 200),
-              ("foreign-host-421", req("/api/system/ping", {"Host": "evil.example.com"}) == 421),
-              ("docs-404", req("/openapi.json") == 404),
+              ("frozen-ping", status("/api/system/ping") == 200),
+              ("foreign-host-421", status("/api/system/ping", {"Host": "evil.example.com"}) == 421),
+              ("docs-404", status("/openapi.json") == 404),
           ]
           for name, ok in checks:
               print(("PASS " if ok else "FAIL ") + name)
-          sys.exit(0 if all(ok for _, ok in checks) else 1)
+          raise SystemExit(0 if all(ok for _, ok in checks) else 1)
           PY
 
       - name: Package macOS app bundle
         run: |
-          set -e
-          # PyInstaller 6 onedir+windowed on macOS produces dist/FoxDesk/FoxDesk.app
-          APP="dist/FoxDesk/FoxDesk.app"
-          if [ -d "$APP" ]; then
-            # Ad-hoc re-sign the whole bundle (deep) so arm64 execs run at all
-            codesign --force --deep --sign - "$APP" || true
-            mkdir -p stage
-            cp -R "$APP" stage/
-            zip -qry "FoxDesk-macos-${{ steps.meta.outputs.version }}.zip" stage/FoxDesk.app
-            shasum -a 256 "FoxDesk-macos-${{ steps.meta.outputs.version }}.zip" > SHA256SUMS-macos
-            echo "packaged .app bundle"
-          else
-            # Fallback: portable folder zip (Intel macs / older layout)
-            chmod +x dist/FoxDesk/FoxDesk || true
-            zip -qry "FoxDesk-macos-${{ steps.meta.outputs.version }}.zip" dist/FoxDesk
-            shasum -a 256 "FoxDesk-macos-${{ steps.meta.outputs.version }}.zip" > SHA256SUMS-macos
-            echo "packaged portable folder (no .app bundle found)"
-          fi
+          set -euo pipefail
+          APP="dist/FoxDesk.app"
+          archive="FoxDesk-macos-${{ matrix.arch }}-${{ steps.meta.outputs.version }}.zip"
+          rm -rf stage
+          mkdir stage
+          cp -R "$APP" stage/FoxDesk.app
+          # Keep FoxDesk.app at the archive root so Finder users can unzip and
+          # drag it directly to Applications.
+          (cd stage && zip -qry "../$archive" FoxDesk.app)
+          shasum -a 256 "$archive" > "SHA256SUMS-macos-${{ matrix.arch }}"
 
-      - name: Upload artifact
+      - name: Upload architecture-specific artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FoxDesk-MacOS
+          name: FoxDesk-MacOS-${{ matrix.arch }}
           path: |
-            FoxDesk-macos-*.zip
-            SHA256SUMS-macos
+            FoxDesk-macos-${{ matrix.arch }}-*.zip
+            SHA256SUMS-macos-${{ matrix.arch }}
           retention-days: 30
 
   release:
@@ -434,10 +509,11 @@ jobs:
           name: FoxDesk-Linux
           path: linux/
 
-      - name: Download macos build
+      - name: Download macOS builds
         uses: actions/download-artifact@v4
         with:
-          name: FoxDesk-MacOS
+          pattern: FoxDesk-MacOS-*
+          merge-multiple: true
           path: macos/
 
       - name: Prepare release assets
@@ -457,7 +533,7 @@ jobs:
           cp linux/FoxDesk-linux*.tar.gz release/ || true
           cp linux/SHA256SUMS-linux release/ || true
           cp macos/FoxDesk-macos*.zip release/ || true
-          cp macos/SHA256SUMS-macos release/ || true
+          cp macos/SHA256SUMS-macos-* release/ || true
           # Publish checksums for in-app update verification
           cd release
           sha256sum * > SHA256SUMS
@@ -477,12 +553,14 @@ jobs:
           body: |
             ## FoxDesk ${{ needs.build-windows.outputs.version }}
 
-            Local dual-engine fingerprint browser manager for Windows (Camoufox + Chromium).
+            Local dual-engine fingerprint browser manager for Windows, macOS and Linux (Camoufox + Chromium).
 
             ### Downloads
             - **Windows**: `FoxDesk-*-Setup.exe` (installer) or `FoxDesk-windows-x64-*.zip` (portable)
             - **Linux (experimental)**: `FoxDesk-linux-x64-*.tar.gz` — needs libwebkit2gtk-4.1/GTK3 for the GUI; `--serve <port>` + browser works headless
-            - **macOS (experimental, unsigned)**: `FoxDesk-macos-*.zip` — right-click → Open on first launch
+            - **macOS Apple Silicon**: `FoxDesk-macos-arm64-*.zip`
+            - **macOS Intel**: `FoxDesk-macos-x64-*.zip`
+            - macOS builds are ad-hoc signed and currently not notarized; right-click → Open on first launch if Gatekeeper asks.
             - **Checksums**: `SHA256SUMS*` (one-click update verifies the Windows installer)
 
             ### Dual engine (Chromium)

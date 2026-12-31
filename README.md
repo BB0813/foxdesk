@@ -2,7 +2,7 @@
 
 本地双引擎指纹浏览器管理器 — 免费、开源、隐私优先。
 
-**当前版本：`1.6.4`（Stable）**
+**当前版本：`1.6.5`（Stable）**
 
 **语言 / Language：** 中文 | [English](README.en.md)
 
@@ -34,15 +34,20 @@
 |---|---|---|
 | Windows x64 | ✅ 完整（Setup / 便携 / 自动更新） | `FoxDesk-x.y.z-Setup.exe` |
 | Linux x64 | ✅ 实验性（便携 tar.gz；GUI 需 WebKit/GTK 运行库） | `FoxDesk-linux-x64.tar.gz` |
-| macOS x64 | ✅ 实验性（便携 zip，未签名） | `FoxDesk-macos-x.y.z.zip` |
+| macOS Apple Silicon | ✅ 实验性（原生 arm64 `.app`，ad-hoc 签名） | `FoxDesk-macos-arm64-x.y.z.zip` |
+| macOS Intel | ✅ 实验性（原生 x86_64 `.app`，ad-hoc 签名） | `FoxDesk-macos-x64-x.y.z.zip` |
 
-**macOS Gatekeeper 说明**（下载 zip 后首次打开被拦时）：
-1. 最简：右键 FoxDesk.app → 打开（仅第一次需要）
-2. 命令行：`xattr -cr /path/to/FoxDesk.app`
-3. 免绕过：`brew tap BB0813/foxdesk && brew install --cask foxdesk`（模板见 `tools/homebrew/`，发版后更新 version/sha256）
-4. 完全免签：需要 Apple Developer Program（$99/年）做 Developer ID 签名 + 公证——已预留 CI 流程文档（`docs/research/macos-signing.md`）
+**macOS 安装**：
 
-Linux 运行 GUI 需要 `libwebkit2gtk-4.1` 与 GTK3（`sudo apt install libwebkit2gtk-4.1-dev gir1.2-gtk-3.0`）；无 GUI 环境可用 `./FoxDesk --serve <port>` + 浏览器访问。macOS 构建未做代码签名，首次打开需右键 → 打开。
+```bash
+# 自动识别 Apple Silicon / Intel，下载并校验最新版本，安装到 ~/Applications
+bash tools/install-macos.sh
+# 指定版本：bash tools/install-macos.sh 1.6.5
+```
+
+也可以从 Release 下载对应架构的 zip，解压后把 `FoxDesk.app` 拖到「应用程序」。首次被 Gatekeeper 拦截时右键 `FoxDesk.app` →「打开」即可；当前 CI 使用 ad-hoc 签名，尚未使用 Apple Developer ID 公证。
+
+Linux 运行 GUI 需要 `libwebkit2gtk-4.1` 与 GTK3（`sudo apt install libwebkit2gtk-4.1-dev gir1.2-gtk-3.0`）；无 GUI 环境可用 `./FoxDesk --serve <port>` + 浏览器访问。macOS 使用系统 Cocoa WebView，数据目录为 `~/Library/Application Support/FoxDesk`。
 
 ## 快速开始
 
@@ -61,7 +66,7 @@ python desktop.py
 python -m uvicorn backend.app:app --host 127.0.0.1 --port 8765 --reload
 ```
 
-Windows 也可双击 `Start-FoxDesk.bat`（旧名 `Start-CamoufoxManager.bat` 仍可用）。
+Windows 也可双击 `Start-FoxDesk.bat`（旧名 `Start-CamoufoxManager.bat` 仍可用）；macOS 源码目录可双击 `Start-FoxDesk.command`。
 
 **1.4.0** 含双引擎与 Patchright 后端；**不**提供过检/支付保证。调研与门禁见 `docs/research/`（`phase-c-status.md` / `phase-d-status.md`）。
 
@@ -85,13 +90,13 @@ build.bat
 产物：
 
 - 便携版：`dist/FoxDesk/FoxDesk.exe`
-- 安装包：`installer_output/FoxDesk-1.6.4-Setup.exe`
+- 安装包：`installer_output/FoxDesk-1.6.5-Setup.exe`
 
 ### CI/CD
 
 ```bash
-git tag v1.6.4
-git push origin v1.6.4
+git tag v1.6.5
+git push origin v1.6.5
 ```
 
 - Workflow：`.github/workflows/build.yml`
@@ -106,7 +111,7 @@ FoxDesk 是**本机桌面工具**：
 |---|---|
 | 监听地址 | 仅 `127.0.0.1`（不要改成 `0.0.0.0` 暴露到局域网） |
 | API 鉴权 | 每个进程随机 `X-FoxDesk-Token`，由首页注入给 UI |
-| 数据存储 | `%APPDATA%\FoxDesk`（旧版 `CamoufoxManager` 自动迁移） |
+| 数据存储 | Windows `%APPDATA%\FoxDesk` / macOS `~/Library/Application Support/FoxDesk` / Linux `~/.config/FoxDesk`（旧版目录自动迁移） |
 | 代理密码 | 本机加密存储（Windows DPAPI；非 Windows 为机器本地混淆） |
 | 自动更新 | 默认 ghproxy 镜像；可选 GitHub Token；存在 `SHA256SUMS` 时校验哈希 |
 
@@ -140,7 +145,7 @@ FoxDesk 是**本机桌面工具**：
 - 指纹检测为静态一致性评分，**不是**反检测保证；Chromium + Patchright 仅降低部分自动化标记，**不保证**对齐商业指纹浏览器或支付通过
 - 无 Token 时仍可能遇到 GitHub 限流；1.2.0+ 会回退网页/Atom + ghproxy
 - 会话 `evaluate` / 截图仅限 browser 模式本地控制通道，**不是**远程 RPA 沙箱
-- 从旧版升级：建议直接装 1.6.4；Program Files 旧安装请先卸载
+- 从旧版升级：建议直接装 1.6.5；Program Files 旧安装请先卸载
 
 完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -152,7 +157,7 @@ FoxDesk 是**本机桌面工具**：
 | 桌面壳 | pywebview + Windows WebView2 |
 | 前端 | 原生 HTML/CSS/JS |
 | 浏览器 | Camoufox（Firefox）+ Chromium（Playwright / Patchright） |
-| 数据 | `%APPDATA%\FoxDesk`（本地 JSON；旧版目录自动迁移） |
+| 数据 | Windows `%APPDATA%\FoxDesk` / macOS `~/Library/Application Support/FoxDesk` / Linux `$XDG_CONFIG_HOME/FoxDesk`（本地 JSON；旧版目录自动迁移） |
 | 打包 | PyInstaller + Inno Setup |
 | CI/CD | GitHub Actions |
 

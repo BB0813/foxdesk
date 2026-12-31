@@ -283,17 +283,21 @@ coll = COLLECT(
 # identifier and Info.plist so the crash reports carry the version).
 
 if _sys.platform == 'darwin':
+    _mac_icon = ROOT / 'static' / 'logo.icns'
     app = BUNDLE(
         coll,
         name='FoxDesk.app',
-        icon=None,
+        icon=str(_mac_icon) if _mac_icon.exists() else None,
         bundle_identifier='com.foxdesk.app',
         info_plist={
             'CFBundleName': 'FoxDesk',
             'CFBundleDisplayName': 'FoxDesk',
             'CFBundleShortVersionString': APP_VERSION,
             'CFBundleVersion': APP_VERSION,
+            'CFBundlePackageType': 'APPL',
+            'LSMinimumSystemVersion': '12.0',
             'NSHighResolutionCapable': True,
+            'NSSupportsAutomaticGraphicsSwitching': True,
         },
     )
 

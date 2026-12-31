@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any, Callable, Sequence
@@ -43,9 +44,12 @@ def app_data_dir(explicit: Path | str | None = None) -> Path:
     if os.name == "nt":
         base = os.environ.get("APPDATA")
         home = Path(base) if base else Path.home() / "AppData" / "Roaming"
+    elif sys.platform == "darwin":
+        base = os.environ.get("FOXDESK_CONFIG_HOME") or os.environ.get("XDG_CONFIG_HOME")
+        home = Path(base).expanduser() if base else Path.home() / "Library" / "Application Support"
     else:
-        base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
-        home = Path(base)
+        base = os.environ.get("FOXDESK_CONFIG_HOME") or os.environ.get("XDG_CONFIG_HOME")
+        home = Path(base).expanduser() if base else Path.home() / ".config"
     return home / "FoxDesk"
 
 

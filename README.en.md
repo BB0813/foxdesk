@@ -2,7 +2,7 @@
 
 Local dual-engine fingerprint browser manager — free, open source, privacy-first.
 
-**Current version: `1.6.4` (Stable)**
+**Current version: `1.6.5` (Stable)**
 
 <p align="center">
   <img src="static/logo.png" width="120" alt="FoxDesk Logo">
@@ -34,15 +34,21 @@ Local dual-engine fingerprint browser manager — free, open source, privacy-fir
 |---|---|---|
 | Windows x64 | ✅ Full (Setup / portable / auto-update) | `FoxDesk-x.y.z-Setup.exe` |
 | Linux x64 | ✅ Experimental (portable tar.gz; GUI needs WebKit/GTK libs) | `FoxDesk-linux-x64.tar.gz` |
-| macOS x64 | ✅ Experimental (portable zip, unsigned) | `FoxDesk-macos-x.y.z.zip` |
+| macOS Apple Silicon | ✅ Experimental (native arm64 `.app`, ad-hoc signed) | `FoxDesk-macos-arm64-x.y.z.zip` |
+| macOS Intel | ✅ Experimental (native x86_64 `.app`, ad-hoc signed) | `FoxDesk-macos-x64-x.y.z.zip` |
 
-**macOS Gatekeeper note** (if the first launch is blocked after downloading the zip):
-1. Simplest: right-click `FoxDesk.app` → Open (first launch only)
-2. Terminal: `xattr -cr /path/to/FoxDesk.app`
-3. No bypass needed: `brew tap BB0813/foxdesk && brew install --cask foxdesk` (template in `tools/homebrew/`; update version/sha256 after each release)
-4. Fully signed: requires the Apple Developer Program ($99/year) for Developer ID signing + notarization — CI flow documented in `docs/research/macos-signing.md`
+**macOS install**:
 
-Linux GUI needs `libwebkit2gtk-4.1` and GTK3 (`sudo apt install libwebkit2gtk-4.1-dev gir1.2-gtk-3.0`); on headless machines use `./FoxDesk --serve <port>` and open it in a browser. macOS builds are unsigned — first open via right-click → Open.
+```bash
+# Detect Apple Silicon / Intel, download the latest release, verify SHA256,
+# and install to ~/Applications.
+bash tools/install-macos.sh
+# Pin a version: bash tools/install-macos.sh 1.6.5
+```
+
+You can also download the matching architecture zip and drag `FoxDesk.app` to Applications. If Gatekeeper blocks the first launch, right-click `FoxDesk.app` → Open. CI uses ad-hoc signing; Apple Developer ID notarization is not configured yet.
+
+Linux GUI needs `libwebkit2gtk-4.1` and GTK3 (`sudo apt install libwebkit2gtk-4.1-dev gir1.2-gtk-3.0`); on headless machines use `./FoxDesk --serve <port>` and open it in a browser. macOS uses the native Cocoa WebView and stores data in `~/Library/Application Support/FoxDesk`.
 
 ## Quick start
 
@@ -199,7 +205,7 @@ FoxDesk is a **local desktop tool**:
 |---|---|
 | Listen address | `127.0.0.1` only (do not expose it on `0.0.0.0`) |
 | API auth | Per-process random `X-FoxDesk-Token`, injected into the UI |
-| Data storage | `%APPDATA%\FoxDesk` (legacy `CamoufoxManager` migrated) |
+| Data storage | Windows `%APPDATA%\FoxDesk` / macOS `~/Library/Application Support/FoxDesk` / Linux `$XDG_CONFIG_HOME/FoxDesk` (legacy directories migrated) |
 | Proxy passwords | Sealed locally (Windows DPAPI; machine-local obfuscation elsewhere) |
 | Auto-update | ghproxy mirror by default; optional GitHub token; SHA256 verified when `SHA256SUMS` exists |
 
@@ -231,7 +237,7 @@ Full changelog: [CHANGELOG.md](CHANGELOG.md).
 | Desktop shell | pywebview + Windows WebView2 |
 | Frontend | Vanilla HTML/CSS/JS |
 | Browsers | Camoufox (Firefox) + Chromium (Playwright / Patchright) |
-| Data | `%APPDATA%\FoxDesk` (local JSON; legacy dirs migrated) |
+| Data | Windows `%APPDATA%\FoxDesk` / macOS `~/Library/Application Support/FoxDesk` / Linux `$XDG_CONFIG_HOME/FoxDesk` (local JSON; legacy dirs migrated) |
 | Packaging | PyInstaller + Inno Setup |
 | CI/CD | GitHub Actions |
 

@@ -142,9 +142,7 @@ def build_xray_config(node: dict[str, Any], local_port: int) -> dict[str, Any]:
 
 
 def find_xray_binary(configured: str = "") -> str | None:
-    """Locate an xray-core binary: configured path first, then PATH, then the
-    FoxDesk data bin directory."""
-    import os
+    """Locate xray-core from settings, PATH, or the platform data directory."""
     import shutil
 
     if configured and Path(configured).is_file():
@@ -152,15 +150,30 @@ def find_xray_binary(configured: str = "") -> str | None:
     found = shutil.which("xray") or shutil.which("xray.exe")
     if found:
         return found
-    for home in (os.environ.get("APPDATA") or "", os.environ.get("XDG_DATA_HOME") or "", os.path.expanduser("~/.local/share")):
-        if not home:
+
+    candidates: list[Path] = []
+    try:
+        from backend.core import DATA_DIR
+
+        # This covers %APPDATA% on Windows, Application Support on macOS and
+        # XDG_CONFIG_HOME on Linux without duplicating platform path logic.
+        names = ["xray.exe", "xray"] if os.name == "nt" else ["xray"]
+        candidates.extend(Path(DATA_DIR) / "bin" / name for name in names)
+    except Exception:
+        pass
+    for home in (
+        os.environ.get("APPDATA") or "",
+        os.environ.get("XDG_DATA_HOME") or "",
+        os.path.expanduser("~/.local/share"),
+    ):
+        if home:
+            candidates.extend([Path(home) / "FoxDesk" / "bin" / "xray", Path(home) / "FoxDesk" / "bin" / "xray.exe"])
+    for candidate in candidates:
+        if not candidate.is_file():
             continue
-        for candidate in (
-            Path(home) / "FoxDesk" / "bin" / "xray.exe",
-            Path(home) / "FoxDesk" / "bin" / "xray",
-        ):
-            if candidate.is_file():
-                return str(candidate)
+        if os.name != "nt" and not os.access(candidate, os.X_OK):
+            continue
+        return str(candidate)
     return None
 
 
@@ -205,7 +218,7 @@ class TunnelBridgeManager:
             resolved = find_xray_binary(xray_path)
             if not resolved:
                 raise RuntimeError(
-                    "xray core not found — set the xray path in settings or place xray.exe in %APPDATA%/FoxDesk/bin"
+                    "xray core not found — set the xray path in settings or place xray in the FoxDesk data directory's bin/ folder"
                 )
             port = self._free_port()
             config = build_xray_config(node, port)

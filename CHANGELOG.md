@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.6.5 — 2026-12-31 — native macOS release + cross-platform hardening
+
+- macOS support hardening:
+ native Apple Silicon (`arm64`) and Intel (`x86_64`)
+  app bundles are built separately, signed ad-hoc, and smoke-tested by launching
+  the frozen bundle in `--serve` mode. The release archive now contains
+  `FoxDesk.app` at its root instead of falling back to a nested onedir folder.
+- Added `tools/install-macos.sh`, which detects the Mac architecture, downloads
+  the matching release, verifies SHA256, and installs to `~/Applications`.
+  Added `Start-FoxDesk.command` for source checkouts and a generated macOS app
+  icon via `make_icns.py`.
+- macOS data now follows Apple conventions at
+  `~/Library/Application Support/FoxDesk`; data from older `~/.config/FoxDesk`
+  builds is migrated automatically. Xray tunnel lookup now uses the same data
+  root, and the docs distinguish arm64 vs Intel downloads.
+
 ## 1.6.4 — 2026-12-16 — self-check & repair + GeoIP fix (issue #10)
 
 - New **Self-check & Repair** (System page →「自检修复」/ "Self-check & Repair"):

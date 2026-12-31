@@ -8,6 +8,7 @@ SHA256 digest before extracting xray.exe.
 from __future__ import annotations
 
 import hashlib
+import os
 import sys
 import json
 import re
@@ -62,10 +63,17 @@ class XrayBridgePlugin:
         candidates = []
         if configured:
             candidates.append(Path(configured))
+        # Keep the plugin's managed location first, then share the main app's
+        # data-dir bin/ convention used by the backend tunnel helper.
         candidates.append(self.xray_exe)
+        app_data_bin = Path(self.ctx.data_dir) / "bin"
+        candidates.append(app_data_bin / ("xray.exe" if sys.platform == "win32" else "xray"))
         for c in candidates:
-            if c.is_file():
-                return str(c)
+            if not c.is_file():
+                continue
+            if sys.platform != "win32" and not os.access(c, os.X_OK):
+                continue
+            return str(c)
         import shutil
 
         found = shutil.which("xray") or shutil.which("xray.exe")

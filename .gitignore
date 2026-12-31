@@ -3,6 +3,7 @@ build/
 dist/
 installer_output/
 *.spec.bak
+static/logo.icns
 __pycache__/
 *.pyc
 *.pyo
