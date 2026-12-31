@@ -282,7 +282,7 @@ jobs:
           FOXDESK_INPUT_VERSION: ${{ github.event.inputs.version }}
           FOXDESK_TAG_REF: ${{ github.ref_name }}
         run: |
-          set -euo pipefail
+          set -eu
           inputVersion="${FOXDESK_INPUT_VERSION:-}"
           tagRef="${FOXDESK_TAG_REF:-}"
           fileVersion="$(tr -d '[:space:]' < VERSION)"

@@ -1,10 +1,15 @@
 from __future__ import annotations
 
+import json
 import shutil
 import sys
 from pathlib import Path
 
+import pytest
+
 from backend import core, geoip_db, tunnel
+
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="macOS platform tests")
 
 
 def test_macos_config_home_uses_application_support(monkeypatch, tmp_path: Path):
@@ -74,9 +79,7 @@ def test_macos_legacy_profile_paths_are_rewritten_to_new_root(tmp_path: Path, mo
     old_user_dir = old_profiles / "default"
     old_user_dir.mkdir()
     (old_root / "profiles.json").write_text(
-        '{"schema_version": 2, "profiles": [{"user_data_dir": "'
-        + str(old_user_dir)
-        + '"}]}',
+        json.dumps({"schema_version": 2, "profiles": [{"user_data_dir": str(old_user_dir)}]}),
         encoding="utf-8",
     )
 
